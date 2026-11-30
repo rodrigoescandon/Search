@@ -23,6 +23,10 @@ struct SpaceDropZone: NSViewRepresentable {
         view.space = space
     }
 
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: Marker, context: Context) -> CGSize? {
+        proposal.replacingUnspecifiedDimensions()
+    }
+
     static func dismantleNSView(_ view: Marker, coordinator: ()) {
         SpaceDrop.shared.unregister(view)
     }
@@ -111,13 +115,18 @@ final class SpaceDrop: ObservableObject {
     }
 
     private func space(browser: Browser, at point: NSPoint) -> UUID? {
-        guard let window = browser.window else { return nil }
+        SpaceDrop.space(at: point, among: frames(in: browser), current: browser.spaceID)
+    }
+
+    /// Where each space's button is drawn in the browser's window, in screen
+    /// points.
+    func frames(in browser: Browser) -> [(space: UUID, frame: NSRect)] {
+        guard let window = browser.window else { return [] }
         markers = markers.filter { $0.value.view != nil }
-        let frames: [(space: UUID, frame: NSRect)] = markers.values.compactMap(\.view).compactMap { view in
+        return markers.values.compactMap(\.view).compactMap { view in
             guard view.browser === browser, view.window === window, !view.isHiddenOrHasHiddenAncestor,
                   let space = view.space, browser.spaces.contains(where: { $0.id == space }) else { return nil }
             return (space, window.convertToScreen(view.convert(view.bounds, to: nil)))
         }
-        return SpaceDrop.space(at: point, among: frames, current: browser.spaceID)
     }
 }
