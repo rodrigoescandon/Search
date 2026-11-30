@@ -1,0 +1,44 @@
+# Fork only, never part of a pull request: builds a branch on GitHub's Macs,
+# runs chosen tests, and keeps the app as a download.
+name: Try build
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Branch to build
+        required: true
+      tests:
+        description: swift test --filter pattern (empty runs none)
+        required: false
+        default: ""
+      runner:
+        description: Runner label
+        required: false
+        default: xcode-27
+jobs:
+  app:
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+      - run: sw_vers; xcodebuild -version; swift --version
+      - name: Build the app
+        run: SEARCH_DEV=1 SEARCH_FEATURE=try ./build.sh
+      - name: Zip it
+        run: ditto -c -k --keepParent build/Search.app Search-try.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Search-try
+          path: Search-try.zip
+          retention-days: 7
+  tests:
+    if: ${{ inputs.tests != '' }}
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+      - run: swift test --filter '${{ inputs.tests }}'
