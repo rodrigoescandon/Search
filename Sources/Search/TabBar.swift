@@ -1446,6 +1446,11 @@ struct Carried: ViewModifier {
                         }
                         // After the update, which works out the half of a
                         // pair that was picked up.
+                        // Over another space's button, where letting go
+                        // moves it there (SpaceDrop): off the row with the
+                        // hand, as it is off to the side, and moving along
+                        // the row no further.
+                        if overSpace(browser, tab) { return }
                         lift(at: value.location)
                         if splitting || crossed || overPage { return }
                         // A tab of a group, or one over a group, lands where
@@ -1475,6 +1480,14 @@ struct Carried: ViewModifier {
                         // Already put down (see callOff): a press that
                         // came after can't be where it was let go.
                         guard CarryGuard.close(ticket) else { return }
+                        if dropOnSpace() {
+                            withAnimation(Motion.settle) {
+                                held = false
+                                travel = 0
+                                reordered = false
+                            }
+                            return
+                        }
                         if let browser, let tab, browser.prefs.splitView {
                             let finished = TabDrag.shared.finish(browser: browser, tab: tab)
                             let source = finished.source
@@ -1691,12 +1704,47 @@ struct Carried: ViewModifier {
         }
     }
 
+    /// Held over the button of a space it could move to: the button is lit
+    /// and the tab goes with the hand (TabLift), its row left where it is.
+    private func overSpace(_ browser: Browser?, _ tab: Tab?) -> Bool {
+        guard let browser, let tab else { return false }
+        let carried = TabDrag.shared.source(of: tab) ?? tab
+        let point = TabDrag.shared.pointer(in: browser)
+        guard SpaceDrop.shared.update(browser: browser, tab: carried, at: point) else { return false }
+        if !lifted { lifted = true }
+        TabLift.shared.carry(carried, browser: browser, at: point)
+        return true
+    }
+
+    /// Let go on another space's button: the tab, or the picked tabs it is
+    /// one of, moves there as Move to Space takes it, back first to the
+    /// place it was picked up from should the move be turned down (a page
+    /// with unsaved form entries asks). True when the button took it.
+    private func dropOnSpace() -> Bool {
+        guard let browser, let tab else { return false }
+        let carried = TabDrag.shared.source(of: tab) ?? tab
+        let point = TabDrag.shared.pointer(in: browser)
+        guard let space = SpaceDrop.shared.finish(browser: browser, tab: carried, at: point) else { return false }
+        if browser.prefs.splitView { TabDrag.shared.callOff(tab) }
+        _ = land?(nil)
+        if reordered { move(from) }
+        let moving = SpaceDrop.moving(carried, in: browser)
+        // After the drag has let go, not inside it (as Browser.dragOut).
+        DispatchQueue.main.async { [weak browser] in
+            guard let browser else { return }
+            if moving.count > 1 { browser.move(moving, toSpace: space) }
+            else if let one = moving.first { browser.move(one, toSpace: space) }
+        }
+        return true
+    }
+
     /// The drag taken away without onEnded (see CarryGuard): put down where
     /// it is, nothing dropped across, the split it may have been showing
     /// let go of. After a real end, held is already false and this is nothing.
     private func callOff() {
         CarryGuard.close(ticket)
         escaped = false
+        SpaceDrop.shared.clear()
         guard held else { return }
         TabLift.shared.put()
         if let browser, let tab, browser.prefs.splitView { TabDrag.shared.callOff(tab) }

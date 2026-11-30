@@ -1065,6 +1065,8 @@ private struct SpaceButton: View {
     /// Its ⌃ number, while the spaces' key is held (idea 1451).
     var number: Int? = nil
     @State private var hovering = false
+    /// A tab carried over it would move to its space (SpaceDrop).
+    @State private var taking = false
 
     var body: some View {
         Button {
@@ -1082,13 +1084,13 @@ private struct SpaceButton: View {
             // all grey alike, coloured or not, so a coloured space's
             // button didn't read as the one you're in.
             // Hovered and at rest as the doors beside it are (Door, idea 1034).
-            .foregroundStyle(current ? (space.tint ?? Palette.ink) : hovering ? Palette.ink.opacity(0.7) : greys.muted)
-            .opacity(current || hovering ? 1 : 0.75)
+            .foregroundStyle(current || taking ? (space.tint ?? Palette.ink) : hovering ? Palette.ink.opacity(0.7) : greys.muted)
+            .opacity(current || hovering || taking ? 1 : 0.75)
             .frame(minWidth: squeezes ? 20 : 26, idealWidth: 26, maxWidth: 26, minHeight: 26, maxHeight: 26)
             .background(
                 // The one on screen on a wash, of its colour if it has one.
                 RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(current
+                    .fill(current || taking
                           ? (space.tint.map { $0.opacity(0.18) } ?? greys.wash)
                           : (hovering ? greys.hover : .clear))
             )
@@ -1096,8 +1098,16 @@ private struct SpaceButton: View {
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
+        // Where a carried tab is let go to move here: lit as the space on
+        // screen is while one is held over it.
+        .background(SpaceDropZone(browser: browser, space: space.id))
+        .onReceive(SpaceDrop.shared.$over) { over in
+            let now = over == SpaceDrop.Over(browserID: ObjectIdentifier(browser), space: space.id)
+            if now != taking { taking = now }
+        }
         .animation(Motion.quick, value: hovering)
         .animation(Motion.quick, value: current)
+        .animation(Motion.quick, value: taking)
         // Its name and its key as it stands: ⌃N, ⌘N with ⌘1–⌘9 on spaces,
         // or one of yours. The one you're in says its click opens the menu.
         .shortcutHelp { keys in
